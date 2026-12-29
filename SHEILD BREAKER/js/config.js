@@ -25,6 +25,19 @@ export const GAME_STATE_CONFIG = Object.freeze({
   startingWave: 1,
 });
 
+export const COUNTDOWN_CONFIG = Object.freeze({
+  durationMs: 90000,
+});
+
+export const SCORING_CONFIG = Object.freeze({
+  parryBasePoints: 100,
+  blockBasePoints: 35,
+  parryBonusPerTenSeconds: 10,
+  blockBonusPerTenSeconds: 3,
+  comboMultiplierStep: 0.25,
+  maxComboMultiplier: 3,
+});
+
 export const COUNTER_CONFIG = Object.freeze({
   shockwaveRadius: 156,
   shockwaveDurationMs: 420,

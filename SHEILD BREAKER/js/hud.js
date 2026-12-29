@@ -5,13 +5,14 @@ export class HudController {
     this.timerStartedAt = null;
   }
 
-  reset({ score = 0, level = 1, resources }) {
+  reset({ score = 0, level = 1, resources, countdownMs = 90000 }) {
     this.elapsedBeforeStartMs = 0;
     this.timerStartedAt = null;
+    this.countdownDurationMs = Math.max(0, countdownMs);
     this.setScore(score);
     this.setLevel(level);
     this.setResources(resources);
-    this.renderTimer(0);
+    this.renderTimer(this.countdownDurationMs);
   }
 
   setScore(score) {
@@ -53,11 +54,16 @@ export class HudController {
     const runningElapsedMs = this.timerStartedAt === null
       ? 0
       : Math.max(0, now - this.timerStartedAt);
-    this.renderTimer(this.elapsedBeforeStartMs + runningElapsedMs);
+    const remainingMs = Math.max(
+      0,
+      this.countdownDurationMs - this.elapsedBeforeStartMs - runningElapsedMs,
+    );
+    this.renderTimer(remainingMs);
+    return remainingMs;
   }
 
-  renderTimer(elapsedMs) {
-    const totalSeconds = Math.floor(elapsedMs / 1000);
+  renderTimer(remainingMs) {
+    const totalSeconds = Math.ceil(Math.max(0, remainingMs) / 1000);
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
     this.elements.timer.value = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;

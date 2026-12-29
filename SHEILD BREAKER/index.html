@@ -317,7 +317,7 @@
   </main>
 
   <script type="module">
-    import { ARENA_CONFIG, COUNTER_CONFIG, GAME_STATE_CONFIG, RESOURCE_CONFIG } from "./js/config.js";
+    import { ARENA_CONFIG, COUNTDOWN_CONFIG, COUNTER_CONFIG, GAME_STATE_CONFIG, RESOURCE_CONFIG } from "./js/config.js";
     import { InputManager } from "./js/input.js";
     import { CounterMechanic } from "./js/counter.js";
     import { clampCircleToBounds } from "./js/collision.js";
@@ -328,9 +328,12 @@
     import { ResourceManager } from "./js/resources.js";
     import { HudController } from "./js/hud.js";
     import { getLevelDefinition } from "./js/level.js";
+    import { ScoringSystem } from "./js/scoring.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
+    const gameOverTitle = document.querySelector("#game-over-title");
+    const gameOverCopy = document.querySelector("#game-over-overlay .overlay-copy");
     const gameCanvas = document.querySelector("#game-canvas");
     const context = gameCanvas.getContext("2d");
     const gameStatus = document.querySelector("#game-status");
@@ -344,6 +347,7 @@
       energyMeter: document.querySelector("#energy-meter"),
     });
     const counter = new CounterMechanic();
+    const scoring = new ScoringSystem();
     const projectileSystem = new ProjectileSystem();
     const enemySystem = new EnemySystem();
     const switchSystem = new SwitchSystem();
@@ -395,8 +399,15 @@
       score = GAME_STATE_CONFIG.startingScore;
       currentWave = GAME_STATE_CONFIG.startingWave;
       resources.reset(activeLevel().resources);
-      hud.reset({ score, level: currentWave, resources: resources.getState() });
+      hud.reset({
+        score,
+        level: currentWave,
+        resources: resources.getState(),
+        countdownMs: COUNTDOWN_CONFIG.durationMs,
+      });
       levelGuidance.textContent = activeLevel().guidance;
+      gameOverTitle.textContent = "Try again.";
+      gameOverCopy.textContent = "Your next run starts with a fresh arena.";
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
       gameRunning = false;
@@ -404,6 +415,7 @@
       enemySystem.reset(performance.now(), activeLevel().enemyArchetypes);
       switchSystem.setLevel(activeLevel());
       counter.reset();
+      scoring.reset();
       effects.reset();
       player.x = ARENA_CONFIG.width / 2;
       player.y = ARENA_CONFIG.height - 58;
@@ -413,6 +425,17 @@
       switchBonusAwarded = false;
       setStatus("Arena standby");
       inputManager.setEnabled(false);
+    }
+
+    function finishRun(title, message, now) {
+      if (!gameRunning) return;
+      gameRunning = false;
+      hud.stopTimer(now);
+      inputManager.setEnabled(false);
+      gameOverTitle.textContent = title;
+      gameOverCopy.textContent = message;
+      gameOverOverlay.hidden = false;
+      gameStatus.textContent = title;
     }
 
     function advanceToLevelTwo(now) {
@@ -473,31 +496,50 @@
       player.velocityY += result.recoil.y;
 
       if (result.result === "parry") {
-        score += 100;
+        const counterScore = scoring.registerCounter("parry", hud.updateTimer(now));
+        score += counterScore.points;
         resources.addEnergy(activeLevel().resources.energyPerPerfectBlock);
         hud.setResources(resources.getState());
         hud.setScore(score);
         effects.sparkBurst({ x: player.x, y: player.y, color: palette.perfect, count: 20, now });
         effects.screenShake(4, 150, now);
-        effects.floatingHitText({ x: player.x, y: player.y, text: "PERFECT +100", color: palette.perfect, now });
-        setStatus("Perfect parry +100", now);
+        effects.floatingHitText({
+          x: player.x,
+          y: player.y,
+          text: `PARRY ${counterScore.multiplier.toFixed(2)}x +${counterScore.points}`,
+          color: palette.perfect,
+          now,
+        });
+        setStatus(`Parry combo ${counterScore.multiplier.toFixed(2)}x`, now);
       } else if (result.result === "block") {
+        const counterScore = scoring.registerCounter("block", hud.updateTimer(now));
+        score += counterScore.points;
+        hud.setScore(score);
         effects.sparkBurst({ x: player.x, y: player.y, color: palette.brass, count: 9, now });
-        effects.floatingHitText({ x: player.x, y: player.y, text: "BLOCK", color: palette.brass, now });
-        setStatus("Strike blocked", now);
+        effects.floatingHitText({
+          x: player.x,
+          y: player.y,
+          text: `BLOCK ${counterScore.multiplier.toFixed(2)}x +${counterScore.points}`,
+          color: palette.brass,
+          now,
+        });
+        setStatus(`Block combo ${counterScore.multiplier.toFixed(2)}x`, now);
       } else {
+        const brokenCombo = scoring.breakCombo();
         resources.consumeShield();
         hud.setResources(resources.getState());
         effects.sparkBurst({ x: player.x, y: player.y, color: palette.recoil, count: 16, now });
         effects.screenShake(9, 280, now);
-        effects.floatingHitText({ x: player.x, y: player.y, text: "SHIELD HIT", color: palette.recoil, now });
+        effects.floatingHitText({
+          x: player.x,
+          y: player.y,
+          text: brokenCombo > 1 ? "COMBO LOST" : "SHIELD HIT",
+          color: palette.recoil,
+          now,
+        });
         setStatus("Shield breached", now);
         if (resources.getState().shields === 0) {
-          gameRunning = false;
-          hud.stopTimer(now);
-          inputManager.setEnabled(false);
-          gameOverOverlay.hidden = false;
-          gameStatus.textContent = "Run complete";
+          finishRun("Run over", "You ran out of shield charges.", now);
         }
       }
     }
@@ -741,7 +783,10 @@
           hud.setResources(resources.getState());
         }
       }
-      hud.updateTimer(now);
+      const timeRemainingMs = hud.updateTimer(now);
+      if (gameRunning && timeRemainingMs <= 0) {
+        finishRun("Time expired", "The countdown reached zero. Start a new run to try again.", now);
+      }
       const shieldAvailable = resources.canShield(activeLevel().resources);
       const inputState = {
         ...rawInputState,
