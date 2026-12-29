@@ -20,3 +20,11 @@ export const GAME_STATE_CONFIG = Object.freeze({
   startingScore: 0,
   startingWave: 1,
 });
+
+export const COUNTER_CONFIG = Object.freeze({
+  shockwaveRadius: 156,
+  shockwaveDurationMs: 420,
+  parryRecoilSpeed: 190,
+  blockRecoilSpeed: 90,
+  hitRecoilSpeed: 280,
+});

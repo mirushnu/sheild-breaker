@@ -276,33 +276,238 @@
     </section>
 
     <footer class="arena-footer">
-      <span><strong>System</strong> / Arena standby</span>
+      <span><strong>System</strong> / <span id="game-status">Arena standby</span></span>
       <span>G0302 · Shield Breaker</span>
     </footer>
   </main>
 
   <script type="module">
-    import { ARENA_CONFIG, GAME_STATE_CONFIG, RESOURCE_CONFIG } from "./js/config.js";
+    import { ARENA_CONFIG, COUNTER_CONFIG, GAME_STATE_CONFIG, RESOURCE_CONFIG } from "./js/config.js";
     import { InputManager } from "./js/input.js";
+    import { CounterMechanic } from "./js/counter.js";
+    import { clampCircleToBounds } from "./js/collision.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
     const gameCanvas = document.querySelector("#game-canvas");
+    const context = gameCanvas.getContext("2d");
     const scoreValue = document.querySelector("#score-value");
     const shieldValue = document.querySelector("#shield-value");
     const waveValue = document.querySelector("#wave-value");
+    const gameStatus = document.querySelector("#game-status");
+    const counter = new CounterMechanic();
+    const player = {
+      x: ARENA_CONFIG.width / 2,
+      y: ARENA_CONFIG.height - 58,
+      radius: 16,
+      velocityX: 0,
+      velocityY: 0,
+    };
+    const attacks = [];
+    const attackLanes = [0.2, 0.5, 0.8];
     let inputManager;
+    let gameRunning = false;
+    let attackIndex = 0;
+    let nextAttackAt = 0;
+    let previousFrameAt = performance.now();
+    let score = GAME_STATE_CONFIG.startingScore;
+    let remainingShields = RESOURCE_CONFIG.startingShieldCharges;
+    let statusUntil = 0;
 
     gameCanvas.width = ARENA_CONFIG.width;
     gameCanvas.height = ARENA_CONFIG.height;
 
+    function setStatus(message, now = performance.now(), duration = 1000) {
+      gameStatus.textContent = message;
+      statusUntil = now + duration;
+    }
+
     function resetArena() {
-      scoreValue.value = String(GAME_STATE_CONFIG.startingScore).padStart(6, "0");
-      shieldValue.value = String(RESOURCE_CONFIG.startingShieldCharges).padStart(2, "0");
+      score = GAME_STATE_CONFIG.startingScore;
+      remainingShields = RESOURCE_CONFIG.startingShieldCharges;
+      scoreValue.value = String(score).padStart(6, "0");
+      shieldValue.value = String(remainingShields).padStart(2, "0");
       waveValue.value = String(GAME_STATE_CONFIG.startingWave).padStart(2, "0");
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
+      gameRunning = false;
+      attacks.length = 0;
+      counter.reset();
+      player.x = ARENA_CONFIG.width / 2;
+      player.y = ARENA_CONFIG.height - 58;
+      player.velocityX = 0;
+      player.velocityY = 0;
+      attackIndex = 0;
+      setStatus("Arena standby");
       inputManager.setEnabled(false);
+    }
+
+    function startArena() {
+      startOverlay.hidden = true;
+      gameOverOverlay.hidden = true;
+      gameRunning = true;
+      nextAttackAt = performance.now() + 700;
+      inputManager.setEnabled(true);
+      setStatus("Arena live");
+    }
+
+    function spawnAttack(now) {
+      const lane = attackLanes[attackIndex % attackLanes.length];
+      attacks.push({
+        x: ARENA_CONFIG.width * lane,
+        y: 24,
+        radius: 12,
+        speed: 190,
+        resolved: false,
+      });
+      attackIndex += 1;
+      nextAttackAt = now + 2100;
+      setStatus("Incoming strike", now, 700);
+    }
+
+    function applyImpact(result, now) {
+      player.velocityX += result.recoil.x;
+      player.velocityY += result.recoil.y;
+
+      if (result.result === "parry") {
+        score += 100;
+        scoreValue.value = String(score).padStart(6, "0");
+        setStatus("Perfect parry +100", now);
+      } else if (result.result === "block") {
+        setStatus("Strike blocked", now);
+      } else {
+        remainingShields = Math.max(0, remainingShields - 1);
+        shieldValue.value = String(remainingShields).padStart(2, "0");
+        setStatus("Shield breached", now);
+        if (remainingShields === 0) {
+          gameRunning = false;
+          inputManager.setEnabled(false);
+          gameOverOverlay.hidden = false;
+          gameStatus.textContent = "Run complete";
+        }
+      }
+    }
+
+    function drawArena(inputState, now, shockwaves) {
+      context.clearRect(0, 0, ARENA_CONFIG.width, ARENA_CONFIG.height);
+
+      for (const attack of attacks) {
+        if (attack.resolved) continue;
+        context.beginPath();
+        context.arc(attack.x, attack.y, attack.radius + 5, 0, Math.PI * 2);
+        context.fillStyle = "#ff786822";
+        context.fill();
+        context.beginPath();
+        context.arc(attack.x, attack.y, attack.radius, 0, Math.PI * 2);
+        context.fillStyle = "#ff7868";
+        context.shadowColor = "#ff7868";
+        context.shadowBlur = 20;
+        context.fill();
+        context.shadowBlur = 0;
+      }
+
+      for (const shockwave of shockwaves) {
+        const progress = (now - shockwave.startedAt) / COUNTER_CONFIG.shockwaveDurationMs;
+        context.beginPath();
+        context.arc(shockwave.x, shockwave.y, shockwave.radius, 0, Math.PI * 2);
+        context.strokeStyle = `rgba(105, 238, 255, ${1 - progress})`;
+        context.lineWidth = 4 * (1 - progress) + 1;
+        context.shadowColor = "#42d9ed";
+        context.shadowBlur = 18;
+        context.stroke();
+        context.shadowBlur = 0;
+      }
+
+      const recoilSpeed = Math.hypot(player.velocityX, player.velocityY);
+      if (recoilSpeed > 30) {
+        context.beginPath();
+        context.moveTo(player.x, player.y);
+        context.lineTo(
+          player.x - (player.velocityX / recoilSpeed) * 38,
+          player.y - (player.velocityY / recoilSpeed) * 38,
+        );
+        context.strokeStyle = "#ff9b83";
+        context.lineWidth = 4;
+        context.stroke();
+      }
+
+      context.save();
+      context.translate(player.x, player.y);
+      context.beginPath();
+      context.moveTo(0, -player.radius);
+      context.lineTo(player.radius * 0.8, player.radius * 0.75);
+      context.lineTo(0, player.radius * 0.42);
+      context.lineTo(-player.radius * 0.8, player.radius * 0.75);
+      context.closePath();
+      context.fillStyle = "#d8fbff";
+      context.shadowColor = "#42d9ed";
+      context.shadowBlur = 22;
+      context.fill();
+      context.shadowBlur = 0;
+
+      if (inputState.shieldHeld) {
+        const shieldColor = inputState.counterPhase === "perfect"
+          ? "#e8ffff"
+          : inputState.counterPhase === "block" ? "#42d9ed" : "#568b9a";
+        context.beginPath();
+        context.arc(0, 0, player.radius + 13, 0, Math.PI * 2);
+        context.strokeStyle = shieldColor;
+        context.lineWidth = 3;
+        context.shadowColor = shieldColor;
+        context.shadowBlur = 16;
+        context.stroke();
+      }
+      context.restore();
+    }
+
+    function updateArena(now) {
+      const delta = Math.min((now - previousFrameAt) / 1000, 0.05);
+      previousFrameAt = now;
+      const inputState = inputManager.getState(now);
+
+      if (gameRunning) {
+        if (inputState.pointer.inside) {
+          const targetX = inputState.pointer.x * ARENA_CONFIG.width;
+          const targetY = inputState.pointer.y * ARENA_CONFIG.height;
+          const follow = Math.min(1, delta * 7);
+          player.x += (targetX - player.x) * follow;
+          player.y += (targetY - player.y) * follow;
+        } else {
+          player.x += inputState.movement.x * 250 * delta;
+          player.y += inputState.movement.y * 250 * delta;
+        }
+
+        player.x += player.velocityX * delta;
+        player.y += player.velocityY * delta;
+        player.velocityX *= Math.exp(-8 * delta);
+        player.velocityY *= Math.exp(-8 * delta);
+        Object.assign(player, clampCircleToBounds(player, {
+          x: 0,
+          y: 0,
+          width: ARENA_CONFIG.width,
+          height: ARENA_CONFIG.height,
+        }));
+
+        if (now >= nextAttackAt) spawnAttack(now);
+        for (const attack of attacks) {
+          if (attack.resolved) continue;
+          attack.y += attack.speed * delta;
+          const impact = counter.resolveImpact({ player, attack, input: inputState, now });
+          if (impact) applyImpact(impact, now);
+          if (attack.y > ARENA_CONFIG.height + attack.radius) attack.resolved = true;
+        }
+      }
+
+      const shockwaves = counter.update(now, attacks);
+      for (let index = attacks.length - 1; index >= 0; index -= 1) {
+        if (attacks[index].resolved) attacks.splice(index, 1);
+      }
+      if (statusUntil && now >= statusUntil && gameRunning) {
+        gameStatus.textContent = "Arena live";
+        statusUntil = 0;
+      }
+      drawArena(inputState, now, shockwaves);
+      requestAnimationFrame(updateArena);
     }
 
     inputManager = new InputManager({
@@ -312,15 +517,14 @@
     });
 
     resetArena();
+    requestAnimationFrame(updateArena);
 
     document.querySelector("#start-button").addEventListener("click", () => {
-      startOverlay.hidden = true;
-      inputManager.setEnabled(true);
+      startArena();
     });
     document.querySelector("#play-again-button").addEventListener("click", () => {
       resetArena();
-      startOverlay.hidden = true;
-      inputManager.setEnabled(true);
+      startArena();
     });
   </script>
 </body>
