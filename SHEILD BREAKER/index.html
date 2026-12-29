@@ -3,62 +3,88 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101820">
+  <meta name="theme-color" content="#151610">
   <meta name="description" content="G0302 Shield Breaker game arena">
   <title>Shield Breaker | G0302</title>
-  <style>
+  <script type="text/plain">
     :root {
       color-scheme: dark;
-      --ink: #171914;
-      --panel: #22251e;
-      --line: #41463a;
-      --paper: #f2f0e8;
-      --muted: #a6aa9a;
-      --lime: #c7f36b;
-      --coral: #ff765e;
-      --arena: #20251d;
+        --ink: #151610;
+        --panel: #292a22;
+        --line: #635842;
+        --paper: #efe6d1;
+        --muted: #a9a28f;
+        --lime: #c5a362;
+        --coral: #b64f3d;
+        --arena: #171a15;
     }
 
     * { box-sizing: border-box; }
 
     body {
       min-width: 320px;
+      const palette = {
+        brass: getComputedStyle(gameCanvas).getPropertyValue("--brass").trim(),
+        brassSoft: getComputedStyle(gameCanvas).getPropertyValue("--brass-soft").trim(),
+        rust: getComputedStyle(gameCanvas).getPropertyValue("--rust").trim(),
+        rustSoft: getComputedStyle(gameCanvas).getPropertyValue("--rust-soft").trim(),
+        rustDark: getComputedStyle(gameCanvas).getPropertyValue("--rust-dark").trim(),
+        sage: getComputedStyle(gameCanvas).getPropertyValue("--sage").trim(),
+        sageDark: getComputedStyle(gameCanvas).getPropertyValue("--sage-dark").trim(),
+        player: getComputedStyle(gameCanvas).getPropertyValue("--player").trim(),
+        perfect: getComputedStyle(gameCanvas).getPropertyValue("--perfect").trim(),
+        guard: getComputedStyle(gameCanvas).getPropertyValue("--guard").trim(),
+        recoil: getComputedStyle(gameCanvas).getPropertyValue("--recoil").trim(),
+        shockwave: getComputedStyle(gameCanvas).getPropertyValue("--shockwave").trim(),
+      };
       min-height: 100vh;
       margin: 0;
-      display: grid;
       place-items: center;
       padding: 28px;
-      color: var(--paper);
       background-color: var(--ink);
       background-image: linear-gradient(135deg, #1e211a 0%, #141611 56%, #24251c 100%);
       font-family: "Trebuchet MS", sans-serif;
-    }
+          const bodyColor = enemy.type === "turret" ? palette.sageDark : palette.rustDark;
 
     button { font: inherit; }
+            context.strokeStyle = palette.rust;
+            context.globalAlpha = 0.68;
 
     .game-shell {
+            context.globalAlpha = 1;
       width: min(100%, 1080px);
       animation: enter 420ms ease-out both;
+            context.strokeStyle = palette.rust;
     }
 
+          context.fillStyle = vulnerable ? palette.brass : palette.rust;
     .masthead {
       display: flex;
+          const color = isPlayerBolt ? palette.brass : palette.rust;
       align-items: end;
       justify-content: space-between;
+          context.fillStyle = isPlayerBolt ? palette.brassSoft : palette.rustSoft;
       gap: 16px;
       margin: 0 0 14px;
+          context.strokeStyle = palette.shockwave;
+          context.globalAlpha = 1 - progress;
     }
 
+          context.globalAlpha = 1;
     .eyebrow {
       margin: 0 0 5px;
+          context.shadowColor = palette.shockwave;
       color: var(--lime);
       font-size: 11px;
+          context.strokeStyle = palette.recoil;
       font-weight: 700;
       letter-spacing: 2px;
-      text-transform: uppercase;
+        context.fillStyle = palette.player;
+        context.shadowColor = palette.brass;
     }
 
-    h1 {
+            ? palette.perfect
+            : inputState.counterPhase === "block" ? palette.brass : palette.guard;
       margin: 0;
       font-family: Impact, "Arial Narrow", sans-serif;
       font-size: clamp(28px, 5vw, 42px);
@@ -222,7 +248,7 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
     }
-  </style>
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -302,6 +328,20 @@
     const projectileSystem = new ProjectileSystem();
     const enemySystem = new EnemySystem();
     const switchSystem = new SwitchSystem();
+    const palette = {
+      brass: getComputedStyle(gameCanvas).getPropertyValue("--brass").trim(),
+      brassSoft: getComputedStyle(gameCanvas).getPropertyValue("--brass-soft").trim(),
+      rust: getComputedStyle(gameCanvas).getPropertyValue("--rust").trim(),
+      rustSoft: getComputedStyle(gameCanvas).getPropertyValue("--rust-soft").trim(),
+      rustDark: getComputedStyle(gameCanvas).getPropertyValue("--rust-dark").trim(),
+      sage: getComputedStyle(gameCanvas).getPropertyValue("--sage").trim(),
+      sageDark: getComputedStyle(gameCanvas).getPropertyValue("--sage-dark").trim(),
+      player: getComputedStyle(gameCanvas).getPropertyValue("--player").trim(),
+      perfect: getComputedStyle(gameCanvas).getPropertyValue("--perfect").trim(),
+      guard: getComputedStyle(gameCanvas).getPropertyValue("--guard").trim(),
+      recoil: getComputedStyle(gameCanvas).getPropertyValue("--recoil").trim(),
+      shockwave: getComputedStyle(gameCanvas).getPropertyValue("--shockwave").trim(),
+    };
     const player = {
       x: ARENA_CONFIG.width / 2,
       y: ARENA_CONFIG.height - 58,
@@ -436,11 +476,11 @@
 
     function drawSwitches() {
       for (const arenaSwitch of switchSystem.switches) {
-        const color = arenaSwitch.activated ? "#c7f36b" : "#42d9ed";
+        const color = arenaSwitch.activated ? palette.brass : palette.sage;
         context.save();
         context.translate(arenaSwitch.x, arenaSwitch.y);
         context.rotate(Math.PI / 4);
-        context.fillStyle = arenaSwitch.activated ? "#c7f36b24" : "#42d9ed18";
+        context.fillStyle = arenaSwitch.activated ? palette.brassSoft : "#9aa28218";
         context.strokeStyle = color;
         context.lineWidth = 2;
         context.shadowColor = color;
@@ -459,20 +499,22 @@
         if (!enemy.alive) continue;
 
         const vulnerable = enemy.vulnerableUntil > now;
-        const bodyColor = enemy.type === "turret" ? "#294451" : "#56353c";
-        const accentColor = vulnerable ? "#ffca70" : "#73e8f4";
+        const bodyColor = enemy.type === "turret" ? palette.sageDark : palette.rustDark;
+        const accentColor = vulnerable ? palette.brass : palette.sage;
         if (enemy.telegraphing) {
           context.beginPath();
           context.moveTo(enemy.x, enemy.y + enemy.radius);
           context.lineTo(enemy.targetX, enemy.targetY);
           context.setLineDash([8, 8]);
-          context.strokeStyle = "#ff7868aa";
+          context.strokeStyle = palette.rust;
+          context.globalAlpha = 0.68;
           context.lineWidth = 2;
           context.stroke();
+          context.globalAlpha = 1;
           context.setLineDash([]);
           context.beginPath();
           context.arc(enemy.targetX, enemy.targetY, 7, 0, Math.PI * 2);
-          context.strokeStyle = "#ff7868";
+          context.strokeStyle = palette.rust;
           context.stroke();
         }
 
@@ -507,7 +549,7 @@
         const healthWidth = enemy.radius * 2;
         context.fillStyle = "#101820";
         context.fillRect(-healthWidth / 2, enemy.radius + 15, healthWidth, 4);
-        context.fillStyle = vulnerable ? "#ffca70" : "#ff7868";
+        context.fillStyle = vulnerable ? palette.brass : palette.rust;
         context.fillRect(
           -healthWidth / 2,
           enemy.radius + 15,
@@ -525,7 +567,7 @@
 
       for (const projectile of projectileSystem.projectiles) {
         const isPlayerBolt = projectile.owner === "player";
-        const color = isPlayerBolt ? "#42d9ed" : "#ff7868";
+        const color = isPlayerBolt ? palette.brass : palette.rust;
         const speed = Math.hypot(projectile.velocityX, projectile.velocityY) || 1;
         context.beginPath();
         context.moveTo(
@@ -541,7 +583,7 @@
         context.shadowBlur = 0;
         context.beginPath();
         context.arc(projectile.x, projectile.y, projectile.radius + 5, 0, Math.PI * 2);
-        context.fillStyle = isPlayerBolt ? "#42d9ed22" : "#ff786822";
+        context.fillStyle = isPlayerBolt ? palette.brassSoft : palette.rustSoft;
         context.fill();
         context.beginPath();
         context.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
@@ -556,11 +598,13 @@
         const progress = (now - shockwave.startedAt) / COUNTER_CONFIG.shockwaveDurationMs;
         context.beginPath();
         context.arc(shockwave.x, shockwave.y, shockwave.radius, 0, Math.PI * 2);
-        context.strokeStyle = `rgba(105, 238, 255, ${1 - progress})`;
+        context.strokeStyle = palette.shockwave;
+        context.globalAlpha = 1 - progress;
         context.lineWidth = 4 * (1 - progress) + 1;
-        context.shadowColor = "#42d9ed";
+        context.shadowColor = palette.shockwave;
         context.shadowBlur = 18;
         context.stroke();
+        context.globalAlpha = 1;
         context.shadowBlur = 0;
       }
 
@@ -572,7 +616,7 @@
           player.x - (player.velocityX / recoilSpeed) * 38,
           player.y - (player.velocityY / recoilSpeed) * 38,
         );
-        context.strokeStyle = "#ff9b83";
+        context.strokeStyle = palette.recoil;
         context.lineWidth = 4;
         context.stroke();
       }
@@ -585,16 +629,16 @@
       context.lineTo(0, player.radius * 0.42);
       context.lineTo(-player.radius * 0.8, player.radius * 0.75);
       context.closePath();
-      context.fillStyle = "#d8fbff";
-      context.shadowColor = "#42d9ed";
+      context.fillStyle = palette.player;
+      context.shadowColor = palette.brass;
       context.shadowBlur = 22;
       context.fill();
       context.shadowBlur = 0;
 
       if (inputState.shieldHeld) {
         const shieldColor = inputState.counterPhase === "perfect"
-          ? "#e8ffff"
-          : inputState.counterPhase === "block" ? "#42d9ed" : "#568b9a";
+          ? palette.perfect
+          : inputState.counterPhase === "block" ? palette.brass : palette.guard;
         context.beginPath();
         context.arc(0, 0, player.radius + 13, 0, Math.PI * 2);
         context.strokeStyle = shieldColor;
