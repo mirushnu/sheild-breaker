@@ -65,3 +65,11 @@ export const ENEMY_CONFIG = Object.freeze({
     movementPeriodMs: 1250,
   }),
 });
+
+export const EFFECT_CONFIG = Object.freeze({
+  rippleDurationMs: 440,
+  rippleRadius: 64,
+  sparkDurationMs: 360,
+  floatingTextDurationMs: 900,
+  shakeDurationMs: 260,
+});

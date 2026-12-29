@@ -315,6 +315,7 @@
     import { ProjectileSystem } from "./js/projectile.js";
     import { EnemySystem } from "./js/enemies.js";
     import { SwitchSystem } from "./js/switches.js";
+    import { EffectSystem } from "./js/effect.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
@@ -328,6 +329,7 @@
     const projectileSystem = new ProjectileSystem();
     const enemySystem = new EnemySystem();
     const switchSystem = new SwitchSystem();
+    const effects = new EffectSystem();
     const palette = {
       brass: getComputedStyle(gameCanvas).getPropertyValue("--brass").trim(),
       brassSoft: getComputedStyle(gameCanvas).getPropertyValue("--brass-soft").trim(),
@@ -351,6 +353,7 @@
     };
     let inputManager;
     let gameRunning = false;
+    let previousShieldHeld = false;
     let currentWave = GAME_STATE_CONFIG.startingWave;
     let previousFrameAt = performance.now();
     let score = GAME_STATE_CONFIG.startingScore;
@@ -380,10 +383,12 @@
       enemySystem.reset();
       switchSystem.setLevel(currentWave);
       counter.reset();
+      effects.reset();
       player.x = ARENA_CONFIG.width / 2;
       player.y = ARENA_CONFIG.height - 58;
       player.velocityX = 0;
       player.velocityY = 0;
+      previousShieldHeld = false;
       switchBonusAwarded = false;
       setStatus("Arena standby");
       inputManager.setEnabled(false);
@@ -406,6 +411,14 @@
       }
       scoreValue.value = String(score).padStart(6, "0");
       const relayName = arenaSwitch.id.replace("relay-", "").toUpperCase();
+      effects.sparkBurst({ x: arenaSwitch.x, y: arenaSwitch.y, color: palette.brass, count: 10, now });
+      effects.floatingHitText({
+        x: arenaSwitch.x,
+        y: arenaSwitch.y,
+        text: "RELAY ACTIVE",
+        color: palette.brass,
+        now,
+      });
       setStatus(
         switchSystem.allActivated
           ? "Level 2 relays synchronized"
@@ -431,12 +444,20 @@
       if (result.result === "parry") {
         score += 100;
         scoreValue.value = String(score).padStart(6, "0");
+        effects.sparkBurst({ x: player.x, y: player.y, color: palette.perfect, count: 20, now });
+        effects.screenShake(4, 150, now);
+        effects.floatingHitText({ x: player.x, y: player.y, text: "PERFECT +100", color: palette.perfect, now });
         setStatus("Perfect parry +100", now);
       } else if (result.result === "block") {
+        effects.sparkBurst({ x: player.x, y: player.y, color: palette.brass, count: 9, now });
+        effects.floatingHitText({ x: player.x, y: player.y, text: "BLOCK", color: palette.brass, now });
         setStatus("Strike blocked", now);
       } else {
         remainingShields = Math.max(0, remainingShields - 1);
         shieldValue.value = String(remainingShields).padStart(2, "0");
+        effects.sparkBurst({ x: player.x, y: player.y, color: palette.recoil, count: 16, now });
+        effects.screenShake(9, 280, now);
+        effects.floatingHitText({ x: player.x, y: player.y, text: "SHIELD HIT", color: palette.recoil, now });
         setStatus("Shield breached", now);
         if (remainingShields === 0) {
           gameRunning = false;
@@ -457,6 +478,22 @@
       };
       score += scoreByResult[result.result];
       scoreValue.value = String(score).padStart(6, "0");
+      const impactColor = result.result === "destroyed" ? palette.perfect : palette.brass;
+      effects.sparkBurst({
+        x: result.enemy.x,
+        y: result.enemy.y,
+        color: impactColor,
+        count: result.result === "destroyed" ? 26 : 13,
+        now,
+      });
+      effects.floatingHitText({
+        x: result.enemy.x,
+        y: result.enemy.y,
+        text: result.result === "shield-break" ? "SHIELD BREAK" : result.result.toUpperCase(),
+        color: impactColor,
+        now,
+      });
+      if (result.result === "destroyed") effects.screenShake(7, 240, now);
 
       const statusByResult = {
         "shield-hit": `${enemyName} shield hit`,
@@ -562,6 +599,9 @@
 
     function drawArena(inputState, now, shockwaves) {
       context.clearRect(0, 0, ARENA_CONFIG.width, ARENA_CONFIG.height);
+      const shake = effects.getShakeOffset(now);
+      context.save();
+      context.translate(shake.x, shake.y);
       drawSwitches();
       drawEnemies(now);
 
@@ -648,12 +688,23 @@
         context.stroke();
       }
       context.restore();
+      effects.draw(context, now);
+      context.restore();
     }
 
     function updateArena(now) {
       const delta = Math.min((now - previousFrameAt) / 1000, 0.05);
       previousFrameAt = now;
       const inputState = inputManager.getState(now);
+      if (inputState.shieldHeld && !previousShieldHeld) {
+        effects.shieldRipple({
+          x: player.x,
+          y: player.y,
+          color: inputState.counterPhase === "perfect" ? palette.perfect : palette.brass,
+          now,
+        });
+      }
+      previousShieldHeld = inputState.shieldHeld;
 
       if (gameRunning) {
         enemySystem.update(now, player, (bolt) => projectileSystem.spawnEnemyBolt(bolt));
