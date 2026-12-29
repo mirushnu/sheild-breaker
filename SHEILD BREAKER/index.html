@@ -288,6 +288,7 @@
     import { clampCircleToBounds } from "./js/collision.js";
     import { ProjectileSystem } from "./js/projectile.js";
     import { EnemySystem } from "./js/enemies.js";
+    import { SwitchSystem } from "./js/switches.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
@@ -300,6 +301,7 @@
     const counter = new CounterMechanic();
     const projectileSystem = new ProjectileSystem();
     const enemySystem = new EnemySystem();
+    const switchSystem = new SwitchSystem();
     const player = {
       x: ARENA_CONFIG.width / 2,
       y: ARENA_CONFIG.height - 58,
@@ -309,10 +311,12 @@
     };
     let inputManager;
     let gameRunning = false;
+    let currentWave = GAME_STATE_CONFIG.startingWave;
     let previousFrameAt = performance.now();
     let score = GAME_STATE_CONFIG.startingScore;
     let remainingShields = RESOURCE_CONFIG.startingShieldCharges;
     let statusUntil = 0;
+    let switchBonusAwarded = false;
 
     gameCanvas.width = ARENA_CONFIG.width;
     gameCanvas.height = ARENA_CONFIG.height;
@@ -325,21 +329,50 @@
     function resetArena() {
       score = GAME_STATE_CONFIG.startingScore;
       remainingShields = RESOURCE_CONFIG.startingShieldCharges;
+      currentWave = GAME_STATE_CONFIG.startingWave;
       scoreValue.value = String(score).padStart(6, "0");
       shieldValue.value = String(remainingShields).padStart(2, "0");
-      waveValue.value = String(GAME_STATE_CONFIG.startingWave).padStart(2, "0");
+      waveValue.value = String(currentWave).padStart(2, "0");
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
       gameRunning = false;
       projectileSystem.reset();
       enemySystem.reset();
+      switchSystem.setLevel(currentWave);
       counter.reset();
       player.x = ARENA_CONFIG.width / 2;
       player.y = ARENA_CONFIG.height - 58;
       player.velocityX = 0;
       player.velocityY = 0;
+      switchBonusAwarded = false;
       setStatus("Arena standby");
       inputManager.setEnabled(false);
+    }
+
+    function advanceToLevelTwo(now) {
+      currentWave = 2;
+      waveValue.value = String(currentWave).padStart(2, "0");
+      enemySystem.reset(now);
+      switchSystem.setLevel(currentWave);
+      switchBonusAwarded = false;
+      setStatus("Level 2 relays online", now, 1800);
+    }
+
+    function handleSwitchActivation(arenaSwitch, now) {
+      score += 75;
+      if (switchSystem.allActivated && !switchBonusAwarded) {
+        score += 150;
+        switchBonusAwarded = true;
+      }
+      scoreValue.value = String(score).padStart(6, "0");
+      const relayName = arenaSwitch.id.replace("relay-", "").toUpperCase();
+      setStatus(
+        switchSystem.allActivated
+          ? "Level 2 relays synchronized"
+          : `Relay ${relayName} active ${switchSystem.activatedCount}/${switchSystem.switches.length}`,
+        now,
+        1600,
+      );
     }
 
     function startArena() {
@@ -392,6 +425,33 @@
         destroyed: `${enemyName} destroyed`,
       };
       setStatus(statusByResult[result.result], now);
+      if (
+        result.result === "destroyed" &&
+        currentWave === 1 &&
+        enemySystem.enemies.every((enemy) => !enemy.alive)
+      ) {
+        advanceToLevelTwo(now);
+      }
+    }
+
+    function drawSwitches() {
+      for (const arenaSwitch of switchSystem.switches) {
+        const color = arenaSwitch.activated ? "#c7f36b" : "#42d9ed";
+        context.save();
+        context.translate(arenaSwitch.x, arenaSwitch.y);
+        context.rotate(Math.PI / 4);
+        context.fillStyle = arenaSwitch.activated ? "#c7f36b24" : "#42d9ed18";
+        context.strokeStyle = color;
+        context.lineWidth = 2;
+        context.shadowColor = color;
+        context.shadowBlur = arenaSwitch.activated ? 18 : 8;
+        context.fillRect(-arenaSwitch.radius, -arenaSwitch.radius, arenaSwitch.radius * 2, arenaSwitch.radius * 2);
+        context.strokeRect(-arenaSwitch.radius, -arenaSwitch.radius, arenaSwitch.radius * 2, arenaSwitch.radius * 2);
+        context.rotate(-Math.PI / 4);
+        context.fillStyle = color;
+        context.fillRect(-5, -5, 10, 10);
+        context.restore();
+      }
     }
 
     function drawEnemies(now) {
@@ -460,6 +520,7 @@
 
     function drawArena(inputState, now, shockwaves) {
       context.clearRect(0, 0, ARENA_CONFIG.width, ARENA_CONFIG.height);
+      drawSwitches();
       drawEnemies(now);
 
       for (const projectile of projectileSystem.projectiles) {
@@ -574,9 +635,18 @@
           height: ARENA_CONFIG.height,
         }));
 
+        for (const arenaSwitch of switchSystem.activateByPlayer(player)) {
+          handleSwitchActivation(arenaSwitch, now);
+        }
+
         projectileSystem.update(delta, now);
         for (const projectile of projectileSystem.projectiles) {
           if (projectile.owner === "player") {
+            const activatedSwitch = switchSystem.activateByProjectile(projectile);
+            if (activatedSwitch) {
+              handleSwitchActivation(activatedSwitch, now);
+              continue;
+            }
             const enemyHit = enemySystem.resolvePlayerProjectile(projectile, now);
             if (enemyHit) applyEnemyImpact(enemyHit, now);
             continue;
