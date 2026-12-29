@@ -279,6 +279,10 @@
         <span class="stat-label">Wave</span>
         <output class="stat-value" id="wave-value">01</output>
       </div>
+      <div class="stat timer-stat">
+        <span class="stat-label">Time</span>
+        <output class="stat-value" id="timer-value">00:00</output>
+      </div>
       <button class="restart" id="restart-button" type="button" aria-label="Restart game">Restart</button>
     </section>
 
@@ -322,17 +326,21 @@
     import { SwitchSystem } from "./js/switches.js";
     import { EffectSystem } from "./js/effect.js";
     import { ResourceManager } from "./js/resources.js";
+    import { HudController } from "./js/hud.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
     const gameCanvas = document.querySelector("#game-canvas");
     const context = gameCanvas.getContext("2d");
-    const scoreValue = document.querySelector("#score-value");
-    const shieldValue = document.querySelector("#shield-value");
-    const energyValue = document.querySelector("#energy-value");
-    const energyMeter = document.querySelector("#energy-meter");
-    const waveValue = document.querySelector("#wave-value");
     const gameStatus = document.querySelector("#game-status");
+    const hud = new HudController({
+      score: document.querySelector("#score-value"),
+      level: document.querySelector("#wave-value"),
+      timer: document.querySelector("#timer-value"),
+      shields: document.querySelector("#shield-value"),
+      energy: document.querySelector("#energy-value"),
+      energyMeter: document.querySelector("#energy-meter"),
+    });
     const counter = new CounterMechanic();
     const projectileSystem = new ProjectileSystem();
     const enemySystem = new EnemySystem();
@@ -377,22 +385,11 @@
       statusUntil = now + duration;
     }
 
-    function updateResourceHud() {
-      const state = resources.getState();
-      shieldValue.value = String(state.shields).padStart(2, "0");
-      energyValue.value = String(Math.floor(state.energy)).padStart(3, "0");
-      energyMeter.max = state.maxEnergy;
-      energyMeter.value = state.energy;
-      energyMeter.setAttribute("aria-valuetext", `${Math.floor(state.energy)} of ${state.maxEnergy}`);
-    }
-
     function resetArena() {
       score = GAME_STATE_CONFIG.startingScore;
       resources.reset();
       currentWave = GAME_STATE_CONFIG.startingWave;
-      scoreValue.value = String(score).padStart(6, "0");
-      updateResourceHud();
-      waveValue.value = String(currentWave).padStart(2, "0");
+      hud.reset({ score, level: currentWave, resources: resources.getState() });
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
       gameRunning = false;
@@ -413,7 +410,7 @@
 
     function advanceToLevelTwo(now) {
       currentWave = 2;
-      waveValue.value = String(currentWave).padStart(2, "0");
+      hud.setLevel(currentWave);
       enemySystem.reset(now);
       switchSystem.setLevel(currentWave);
       switchBonusAwarded = false;
@@ -423,13 +420,13 @@
     function handleSwitchActivation(arenaSwitch, now) {
       resources.addShield(RESOURCE_CONFIG.shieldChargesPerRelay);
       resources.addEnergy(RESOURCE_CONFIG.energyPerRelay);
-      updateResourceHud();
+      hud.setResources(resources.getState());
       score += 75;
       if (switchSystem.allActivated && !switchBonusAwarded) {
         score += 150;
         switchBonusAwarded = true;
       }
-      scoreValue.value = String(score).padStart(6, "0");
+      hud.setScore(score);
       const relayName = arenaSwitch.id.replace("relay-", "").toUpperCase();
       effects.sparkBurst({ x: arenaSwitch.x, y: arenaSwitch.y, color: palette.brass, count: 10, now });
       effects.floatingHitText({
@@ -452,7 +449,9 @@
       startOverlay.hidden = true;
       gameOverOverlay.hidden = true;
       gameRunning = true;
-      enemySystem.reset();
+      const now = performance.now();
+      enemySystem.reset(now);
+      hud.startTimer(now);
       inputManager.setEnabled(true);
       setStatus("Arena live");
     }
@@ -464,8 +463,8 @@
       if (result.result === "parry") {
         score += 100;
         resources.addEnergy(RESOURCE_CONFIG.energyPerPerfectBlock);
-        updateResourceHud();
-        scoreValue.value = String(score).padStart(6, "0");
+        hud.setResources(resources.getState());
+        hud.setScore(score);
         effects.sparkBurst({ x: player.x, y: player.y, color: palette.perfect, count: 20, now });
         effects.screenShake(4, 150, now);
         effects.floatingHitText({ x: player.x, y: player.y, text: "PERFECT +100", color: palette.perfect, now });
@@ -476,13 +475,14 @@
         setStatus("Strike blocked", now);
       } else {
         resources.consumeShield();
-        updateResourceHud();
+        hud.setResources(resources.getState());
         effects.sparkBurst({ x: player.x, y: player.y, color: palette.recoil, count: 16, now });
         effects.screenShake(9, 280, now);
         effects.floatingHitText({ x: player.x, y: player.y, text: "SHIELD HIT", color: palette.recoil, now });
         setStatus("Shield breached", now);
         if (resources.getState().shields === 0) {
           gameRunning = false;
+          hud.stopTimer(now);
           inputManager.setEnabled(false);
           gameOverOverlay.hidden = false;
           gameStatus.textContent = "Run complete";
@@ -499,7 +499,7 @@
         destroyed: 500,
       };
       score += scoreByResult[result.result];
-      scoreValue.value = String(score).padStart(6, "0");
+      hud.setScore(score);
       const impactColor = result.result === "destroyed" ? palette.perfect : palette.brass;
       effects.sparkBurst({
         x: result.enemy.x,
@@ -724,8 +724,11 @@
           level: currentWave,
           shieldHeld: rawInputState.shieldHeld,
         });
-        if (resources.getState().energy !== energyBeforeDrain) updateResourceHud();
+        if (resources.getState().energy !== energyBeforeDrain) {
+          hud.setResources(resources.getState());
+        }
       }
+      hud.updateTimer(now);
       const shieldAvailable = resources.canShield(currentWave);
       const inputState = {
         ...rawInputState,
