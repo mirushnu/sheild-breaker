@@ -300,12 +300,30 @@
         </div>
       </section>
 
-      <section class="arena-overlay" id="game-over-overlay" aria-labelledby="game-over-title" hidden>
+      <section class="arena-overlay" id="level-up-overlay" aria-labelledby="level-up-title" hidden>
+        <div class="overlay-content">
+          <p class="overlay-kicker">Stage cleared</p>
+          <h2 class="overlay-title" id="level-up-title">Level 2</h2>
+          <p class="overlay-copy" id="level-up-copy">New enemies and relays are waiting.</p>
+          <button class="start-button" id="continue-level-button" type="button">Continue</button>
+        </div>
+      </section>
+
+      <section class="arena-overlay" id="lose-overlay" aria-labelledby="lose-title" hidden>
         <div class="overlay-content">
           <p class="overlay-kicker">Run complete</p>
-          <h2 class="overlay-title" id="game-over-title">Try again.</h2>
-          <p class="overlay-copy">Your next run starts with a fresh arena.</p>
-          <button class="start-button" id="play-again-button" type="button">Play again</button>
+          <h2 class="overlay-title" id="lose-title">Run over</h2>
+          <p class="overlay-copy" id="lose-copy">Your run has ended.</p>
+          <button class="start-button" id="restart-after-lose-button" type="button">Restart run</button>
+        </div>
+      </section>
+
+      <section class="arena-overlay" id="win-overlay" aria-labelledby="win-title" hidden>
+        <div class="overlay-content">
+          <p class="overlay-kicker">All clear</p>
+          <h2 class="overlay-title" id="win-title">Arena secured</h2>
+          <p class="overlay-copy" id="win-copy">Both enemies are down and every relay is active.</p>
+          <button class="start-button" id="restart-after-win-button" type="button">Play again</button>
         </div>
       </section>
     </section>
@@ -331,9 +349,13 @@
     import { ScoringSystem } from "./js/scoring.js";
 
     const startOverlay = document.querySelector("#start-overlay");
-    const gameOverOverlay = document.querySelector("#game-over-overlay");
-    const gameOverTitle = document.querySelector("#game-over-title");
-    const gameOverCopy = document.querySelector("#game-over-overlay .overlay-copy");
+    const levelUpOverlay = document.querySelector("#level-up-overlay");
+    const levelUpTitle = document.querySelector("#level-up-title");
+    const levelUpCopy = document.querySelector("#level-up-copy");
+    const loseOverlay = document.querySelector("#lose-overlay");
+    const loseTitle = document.querySelector("#lose-title");
+    const loseCopy = document.querySelector("#lose-copy");
+    const winOverlay = document.querySelector("#win-overlay");
     const gameCanvas = document.querySelector("#game-canvas");
     const context = gameCanvas.getContext("2d");
     const gameStatus = document.querySelector("#game-status");
@@ -406,9 +428,11 @@
         countdownMs: COUNTDOWN_CONFIG.durationMs,
       });
       levelGuidance.textContent = activeLevel().guidance;
-      gameOverTitle.textContent = "Try again.";
-      gameOverCopy.textContent = "Your next run starts with a fresh arena.";
-      gameOverOverlay.hidden = true;
+      loseTitle.textContent = "Run over";
+      loseCopy.textContent = "Your run has ended.";
+      levelUpOverlay.hidden = true;
+      loseOverlay.hidden = true;
+      winOverlay.hidden = true;
       startOverlay.hidden = false;
       gameRunning = false;
       projectileSystem.reset();
@@ -423,32 +447,58 @@
       player.velocityY = 0;
       previousShieldHeld = false;
       switchBonusAwarded = false;
+      previousFrameAt = performance.now();
+      statusUntil = 0;
       setStatus("Arena standby");
       inputManager.setEnabled(false);
     }
 
-    function finishRun(title, message, now) {
+    function finishRun(title, message, now, outcome = "lose") {
       if (!gameRunning) return;
       gameRunning = false;
       hud.stopTimer(now);
       inputManager.setEnabled(false);
-      gameOverTitle.textContent = title;
-      gameOverCopy.textContent = message;
-      gameOverOverlay.hidden = false;
+      startOverlay.hidden = true;
+      levelUpOverlay.hidden = true;
+      loseOverlay.hidden = outcome === "win";
+      winOverlay.hidden = outcome !== "win";
+      if (outcome === "win") {
+        winTitle.textContent = title;
+        winCopy.textContent = message;
+        winOverlay.hidden = false;
+      } else {
+        loseTitle.textContent = title;
+        loseCopy.textContent = message;
+        loseOverlay.hidden = false;
+      }
       gameStatus.textContent = title;
+    }
+
+    function restartRun() {
+      resetArena();
+      startArena();
     }
 
     function advanceToLevelTwo(now) {
       currentWave = 2;
       hud.setLevel(currentWave);
       const level = activeLevel();
+      gameRunning = false;
+      hud.stopTimer(now);
+      inputManager.setEnabled(false);
       resources.setRules(level.resources);
       hud.setResources(resources.getState());
       enemySystem.reset(now, level.enemyArchetypes);
       switchSystem.setLevel(level);
       switchBonusAwarded = false;
       levelGuidance.textContent = level.guidance;
-      setStatus(level.objective, now, 2600);
+      levelUpTitle.textContent = level.title;
+      levelUpCopy.textContent = level.objective;
+      startOverlay.hidden = true;
+      loseOverlay.hidden = true;
+      winOverlay.hidden = true;
+      levelUpOverlay.hidden = false;
+      gameStatus.textContent = "Level up";
     }
 
     function handleSwitchActivation(arenaSwitch, now) {
@@ -478,11 +528,42 @@
         now,
         1600,
       );
+      checkLevelTwoVictory(now);
+    }
+
+    function checkLevelTwoVictory(now) {
+      if (
+        !gameRunning ||
+        currentWave !== 2 ||
+        !switchSystem.allActivated ||
+        !enemySystem.enemies.every((enemy) => !enemy.alive)
+      ) {
+        return;
+      }
+
+      score += 500;
+      hud.setScore(score);
+      effects.sparkBurst({
+        x: ARENA_CONFIG.width / 2,
+        y: ARENA_CONFIG.height / 2,
+        color: palette.perfect,
+        count: 36,
+        now,
+      });
+      effects.screenShake(7, 260, now);
+      finishRun(
+        "Arena secured",
+        `All enemies down and relays active. Final score: ${String(score).padStart(6, "0")}.`,
+        now,
+        "win",
+      );
     }
 
     function startArena() {
       startOverlay.hidden = true;
-      gameOverOverlay.hidden = true;
+      levelUpOverlay.hidden = true;
+      loseOverlay.hidden = true;
+      winOverlay.hidden = true;
       gameRunning = true;
       const now = performance.now();
       enemySystem.reset(now, activeLevel().enemyArchetypes);
@@ -585,6 +666,7 @@
       ) {
         advanceToLevelTwo(now);
       }
+      checkLevelTwoVictory(now);
     }
 
     function drawSwitches() {
@@ -871,7 +953,7 @@
     inputManager = new InputManager({
       arena: gameCanvas,
       restartButton: document.querySelector("#restart-button"),
-      onRestart: resetArena,
+      onRestart: restartRun,
     });
 
     resetArena();
@@ -880,10 +962,11 @@
     document.querySelector("#start-button").addEventListener("click", () => {
       startArena();
     });
-    document.querySelector("#play-again-button").addEventListener("click", () => {
-      resetArena();
+    document.querySelector("#continue-level-button").addEventListener("click", () => {
       startArena();
     });
+    document.querySelector("#restart-after-lose-button").addEventListener("click", restartRun);
+    document.querySelector("#restart-after-win-button").addEventListener("click", restartRun);
   </script>
 </body>
 </html>

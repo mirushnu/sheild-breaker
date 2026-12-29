@@ -230,12 +230,18 @@ button:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 }
 
 #start-overlay { border: 1px solid #c5a36255; }
-#game-over-overlay {
+#level-up-overlay { border: 1px solid #c5a362aa; }
+#lose-overlay {
   border: 1px solid #b64f3d88;
   background: linear-gradient(135deg, #1b1110ed, #25231deb);
 }
-#game-over-overlay .overlay-kicker,
+#lose-overlay .overlay-kicker,
 .arena-footer strong { color: var(--coral); }
+#win-overlay {
+  border: 1px solid #9aa282aa;
+  background: linear-gradient(135deg, #151a15ee, #292b22eb);
+}
+#win-overlay .overlay-kicker { color: var(--sage); }
 
 .start-button {
   min-height: 44px;

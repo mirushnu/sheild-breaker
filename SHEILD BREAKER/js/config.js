@@ -4,8 +4,8 @@ export const ARENA_CONFIG = Object.freeze({
 });
 
 export const SHIELD_TIMING_CONFIG = Object.freeze({
-  perfectBlockWindowMs: 120,
-  blockWindowMs: 300,
+  perfectBlockWindowMs: 160,
+  blockWindowMs: 420,
   cooldownMs: 750,
 });
 
@@ -17,7 +17,7 @@ export const RESOURCE_CONFIG = Object.freeze({
   energyPerPerfectBlock: 20,
   energyPerRelay: 15,
   shieldChargesPerRelay: 1,
-  levelTwoShieldDrainPerSecond: 28,
+  levelTwoShieldDrainPerSecond: 18,
 });
 
 export const GAME_STATE_CONFIG = Object.freeze({
@@ -48,7 +48,7 @@ export const COUNTER_CONFIG = Object.freeze({
 
 export const PROJECTILE_CONFIG = Object.freeze({
   enemySpeed: 190,
-  deflectedSpeedMultiplier: 1.35,
+  deflectedSpeedMultiplier: 1.6,
   lifetimeMs: 6000,
   maxCount: 48,
   boundsPadding: 32,
@@ -62,10 +62,10 @@ export const ENEMY_CONFIG = Object.freeze({
     radius: 24,
     shieldCharges: 2,
     health: 1,
-    initialDelayMs: 900,
+    initialDelayMs: 1300,
     attackIntervalMs: 2300,
-    telegraphMs: 800,
-    projectileSpeed: 170,
+    telegraphMs: 1000,
+    projectileSpeed: 150,
   }),
   striker: Object.freeze({
     xRatio: 0.76,
@@ -73,10 +73,10 @@ export const ENEMY_CONFIG = Object.freeze({
     radius: 20,
     shieldCharges: 1,
     health: 1,
-    initialDelayMs: 1500,
+    initialDelayMs: 1800,
     attackIntervalMs: 1750,
-    telegraphMs: 550,
-    projectileSpeed: 205,
+    telegraphMs: 800,
+    projectileSpeed: 185,
     spreadRadians: 0.24,
     movementAmplitude: 48,
     movementPeriodMs: 1250,
