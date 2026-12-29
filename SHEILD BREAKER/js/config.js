@@ -28,3 +28,11 @@ export const COUNTER_CONFIG = Object.freeze({
   blockRecoilSpeed: 90,
   hitRecoilSpeed: 280,
 });
+
+export const PROJECTILE_CONFIG = Object.freeze({
+  enemySpeed: 190,
+  deflectedSpeedMultiplier: 1.35,
+  lifetimeMs: 6000,
+  maxCount: 48,
+  boundsPadding: 32,
+});

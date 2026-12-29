@@ -9,10 +9,10 @@ export class CounterMechanic {
   resolveImpact({ player, attack, input, now = performance.now() }) {
     if (attack.resolved || !circlesOverlap(player, attack)) return null;
 
-    attack.resolved = true;
     const result = input.shieldHeld
       ? input.counterPhase === "perfect" ? "parry" : "block"
       : "hit";
+    if (result !== "parry") attack.resolved = true;
     const distance = Math.hypot(player.x - attack.x, player.y - attack.y) || 1;
     const recoilSpeed = result === "parry"
       ? COUNTER_CONFIG.parryRecoilSpeed
@@ -43,7 +43,7 @@ export class CounterMechanic {
 
       shockwave.radius = COUNTER_CONFIG.shockwaveRadius * Math.max(0, progress);
       for (const attack of attacks) {
-        if (!attack.resolved && circlesOverlap(shockwave, attack)) {
+        if (!attack.resolved && (attack.owner ?? "enemy") === "enemy" && circlesOverlap(shockwave, attack)) {
           attack.resolved = true;
         }
       }

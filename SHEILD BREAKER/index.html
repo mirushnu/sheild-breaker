@@ -286,6 +286,7 @@
     import { InputManager } from "./js/input.js";
     import { CounterMechanic } from "./js/counter.js";
     import { clampCircleToBounds } from "./js/collision.js";
+    import { ProjectileSystem } from "./js/projectile.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
@@ -296,6 +297,7 @@
     const waveValue = document.querySelector("#wave-value");
     const gameStatus = document.querySelector("#game-status");
     const counter = new CounterMechanic();
+    const projectileSystem = new ProjectileSystem();
     const player = {
       x: ARENA_CONFIG.width / 2,
       y: ARENA_CONFIG.height - 58,
@@ -303,7 +305,6 @@
       velocityX: 0,
       velocityY: 0,
     };
-    const attacks = [];
     const attackLanes = [0.2, 0.5, 0.8];
     let inputManager;
     let gameRunning = false;
@@ -331,7 +332,7 @@
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
       gameRunning = false;
-      attacks.length = 0;
+      projectileSystem.reset();
       counter.reset();
       player.x = ARENA_CONFIG.width / 2;
       player.y = ARENA_CONFIG.height - 58;
@@ -353,12 +354,11 @@
 
     function spawnAttack(now) {
       const lane = attackLanes[attackIndex % attackLanes.length];
-      attacks.push({
+      projectileSystem.spawnEnemyBolt({
         x: ARENA_CONFIG.width * lane,
         y: 24,
-        radius: 12,
-        speed: 190,
-        resolved: false,
+        targetX: player.x,
+        targetY: player.y,
       });
       attackIndex += 1;
       nextAttackAt = now + 2100;
@@ -391,16 +391,30 @@
     function drawArena(inputState, now, shockwaves) {
       context.clearRect(0, 0, ARENA_CONFIG.width, ARENA_CONFIG.height);
 
-      for (const attack of attacks) {
-        if (attack.resolved) continue;
+      for (const projectile of projectileSystem.projectiles) {
+        const isPlayerBolt = projectile.owner === "player";
+        const color = isPlayerBolt ? "#42d9ed" : "#ff7868";
+        const speed = Math.hypot(projectile.velocityX, projectile.velocityY) || 1;
         context.beginPath();
-        context.arc(attack.x, attack.y, attack.radius + 5, 0, Math.PI * 2);
-        context.fillStyle = "#ff786822";
+        context.moveTo(
+          projectile.x - (projectile.velocityX / speed) * 22,
+          projectile.y - (projectile.velocityY / speed) * 22,
+        );
+        context.lineTo(projectile.x, projectile.y);
+        context.strokeStyle = color;
+        context.lineWidth = 4;
+        context.shadowColor = color;
+        context.shadowBlur = 14;
+        context.stroke();
+        context.shadowBlur = 0;
+        context.beginPath();
+        context.arc(projectile.x, projectile.y, projectile.radius + 5, 0, Math.PI * 2);
+        context.fillStyle = isPlayerBolt ? "#42d9ed22" : "#ff786822";
         context.fill();
         context.beginPath();
-        context.arc(attack.x, attack.y, attack.radius, 0, Math.PI * 2);
-        context.fillStyle = "#ff7868";
-        context.shadowColor = "#ff7868";
+        context.arc(projectile.x, projectile.y, projectile.radius, 0, Math.PI * 2);
+        context.fillStyle = color;
+        context.shadowColor = color;
         context.shadowBlur = 20;
         context.fill();
         context.shadowBlur = 0;
@@ -489,19 +503,25 @@
         }));
 
         if (now >= nextAttackAt) spawnAttack(now);
-        for (const attack of attacks) {
-          if (attack.resolved) continue;
-          attack.y += attack.speed * delta;
-          const impact = counter.resolveImpact({ player, attack, input: inputState, now });
-          if (impact) applyImpact(impact, now);
-          if (attack.y > ARENA_CONFIG.height + attack.radius) attack.resolved = true;
+        projectileSystem.update(delta, now);
+        for (const projectile of projectileSystem.projectiles) {
+          if (projectile.owner !== "enemy") continue;
+          const impact = counter.resolveImpact({ player, attack: projectile, input: inputState, now });
+          if (!impact) continue;
+
+          applyImpact(impact, now);
+          if (impact.result === "parry") {
+            projectileSystem.deflect(projectile, {
+              x: -projectile.velocityX,
+              y: -projectile.velocityY,
+            }, now);
+          }
+          if (!gameRunning) break;
         }
       }
 
-      const shockwaves = counter.update(now, attacks);
-      for (let index = attacks.length - 1; index >= 0; index -= 1) {
-        if (attacks[index].resolved) attacks.splice(index, 1);
-      }
+      const shockwaves = counter.update(now, projectileSystem.projectiles);
+      projectileSystem.cleanup(now);
       if (statusUntil && now >= statusUntil && gameRunning) {
         gameStatus.textContent = "Arena live";
         statusUntil = 0;
