@@ -276,8 +276,8 @@
         <progress class="energy-meter" id="energy-meter" max="100" value="100" aria-label="Shield energy">100%</progress>
       </div>
       <div class="stat">
-        <span class="stat-label">Level</span>
-        <output class="stat-value" id="wave-value">01 / 02</output>
+        <span class="stat-label">Wave</span>
+        <output class="stat-value" id="wave-value">01</output>
       </div>
       <div class="stat timer-stat">
         <span class="stat-label">Time</span>
@@ -327,7 +327,7 @@
     import { EffectSystem } from "./js/effect.js";
     import { ResourceManager } from "./js/resources.js";
     import { HudController } from "./js/hud.js";
-    import { getLevelDefinition, LevelProgression, TOTAL_LEVELS } from "./js/level.js";
+    import { getLevelDefinition } from "./js/level.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
@@ -349,7 +349,6 @@
     const switchSystem = new SwitchSystem();
     const effects = new EffectSystem();
     const resources = new ResourceManager();
-    const progression = new LevelProgression(GAME_STATE_CONFIG.startingWave);
     const palette = {
       brass: getComputedStyle(gameCanvas).getPropertyValue("--brass").trim(),
       brassSoft: getComputedStyle(gameCanvas).getPropertyValue("--brass-soft").trim(),
@@ -394,16 +393,15 @@
 
     function resetArena() {
       score = GAME_STATE_CONFIG.startingScore;
-      progression.reset(GAME_STATE_CONFIG.startingWave);
-      currentWave = progression.currentLevel;
+      currentWave = GAME_STATE_CONFIG.startingWave;
       resources.reset(activeLevel().resources);
-      hud.reset({ score, level: currentWave, totalLevels: TOTAL_LEVELS, resources: resources.getState() });
+      hud.reset({ score, level: currentWave, resources: resources.getState() });
       levelGuidance.textContent = activeLevel().guidance;
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
       gameRunning = false;
       projectileSystem.reset();
-      enemySystem.reset(performance.now(), activeLevel().enemyArchetypes, activeLevel().difficulty);
+      enemySystem.reset(performance.now(), activeLevel().enemyArchetypes);
       switchSystem.setLevel(activeLevel());
       counter.reset();
       effects.reset();
@@ -418,30 +416,16 @@
     }
 
     function advanceToLevelTwo(now) {
-      if (progression.currentLevel !== 2 || currentWave >= TOTAL_LEVELS) return;
-      currentWave = progression.currentLevel;
-      hud.setLevel(currentWave, TOTAL_LEVELS);
+      currentWave = 2;
+      hud.setLevel(currentWave);
       const level = activeLevel();
       resources.setRules(level.resources);
       hud.setResources(resources.getState());
-      projectileSystem.reset();
-      enemySystem.reset(now, level.enemyArchetypes, level.difficulty);
+      enemySystem.reset(now, level.enemyArchetypes);
       switchSystem.setLevel(level);
       switchBonusAwarded = false;
       levelGuidance.textContent = level.guidance;
       setStatus(level.objective, now, 2600);
-    }
-
-    function recordSurvivedShot(projectile, now) {
-      if (projectile.survivalCounted) return;
-
-      projectile.survivalCounted = true;
-      const progress = progression.recordSurvivedShot();
-      if (progress.advanced) {
-        advanceToLevelTwo(now);
-      } else if (progress.target !== null) {
-        setStatus(`Turret shots survived ${progress.survivedShots}/${progress.target}`, now, 1100);
-      }
     }
 
     function handleSwitchActivation(arenaSwitch, now) {
@@ -478,7 +462,7 @@
       gameOverOverlay.hidden = true;
       gameRunning = true;
       const now = performance.now();
-      enemySystem.reset(now, activeLevel().enemyArchetypes, activeLevel().difficulty);
+      enemySystem.reset(now, activeLevel().enemyArchetypes);
       hud.startTimer(now);
       inputManager.setEnabled(true);
       setStatus("Arena live");
@@ -552,6 +536,13 @@
         destroyed: `${enemyName} destroyed`,
       };
       setStatus(statusByResult[result.result], now);
+      if (
+        result.result === "destroyed" &&
+        activeLevel().guided &&
+        enemySystem.enemies.every((enemy) => !enemy.alive)
+      ) {
+        advanceToLevelTwo(now);
+      }
     }
 
     function drawSwitches() {
@@ -795,7 +786,7 @@
           handleSwitchActivation(arenaSwitch, now);
         }
 
-        projectileSystem.update(delta, now, (projectile) => recordSurvivedShot(projectile, now));
+        projectileSystem.update(delta, now);
         for (const projectile of projectileSystem.projectiles) {
           if (projectile.owner === "player") {
             const activatedSwitch = switchSystem.activateByProjectile(projectile);
@@ -812,9 +803,6 @@
           if (!impact) continue;
 
           applyImpact(impact, now);
-          if (impact.result === "parry" || impact.result === "block") {
-            recordSurvivedShot(projectile, now);
-          }
           if (impact.result === "parry") {
             projectileSystem.deflect(projectile, {
               x: -projectile.velocityX,
@@ -825,11 +813,7 @@
         }
       }
 
-      const shockwaves = counter.update(
-        now,
-        projectileSystem.projectiles,
-        (projectile) => recordSurvivedShot(projectile, now),
-      );
+      const shockwaves = counter.update(now, projectileSystem.projectiles);
       projectileSystem.cleanup(now);
       if (statusUntil && now >= statusUntil && gameRunning) {
         gameStatus.textContent = "Arena live";
