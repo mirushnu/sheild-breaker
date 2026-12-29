@@ -36,3 +36,32 @@ export const PROJECTILE_CONFIG = Object.freeze({
   maxCount: 48,
   boundsPadding: 32,
 });
+
+export const ENEMY_CONFIG = Object.freeze({
+  vulnerabilityMs: 4400,
+  turret: Object.freeze({
+    xRatio: 0.24,
+    y: 78,
+    radius: 24,
+    shieldCharges: 2,
+    health: 1,
+    initialDelayMs: 900,
+    attackIntervalMs: 2300,
+    telegraphMs: 800,
+    projectileSpeed: 170,
+  }),
+  striker: Object.freeze({
+    xRatio: 0.76,
+    y: 132,
+    radius: 20,
+    shieldCharges: 1,
+    health: 1,
+    initialDelayMs: 1500,
+    attackIntervalMs: 1750,
+    telegraphMs: 550,
+    projectileSpeed: 205,
+    spreadRadians: 0.24,
+    movementAmplitude: 48,
+    movementPeriodMs: 1250,
+  }),
+});
