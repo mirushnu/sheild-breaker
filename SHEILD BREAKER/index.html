@@ -283,6 +283,7 @@
 
   <script type="module">
     import { ARENA_CONFIG, GAME_STATE_CONFIG, RESOURCE_CONFIG } from "./js/config.js";
+    import { InputManager } from "./js/input.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
@@ -290,6 +291,7 @@
     const scoreValue = document.querySelector("#score-value");
     const shieldValue = document.querySelector("#shield-value");
     const waveValue = document.querySelector("#wave-value");
+    let inputManager;
 
     gameCanvas.width = ARENA_CONFIG.width;
     gameCanvas.height = ARENA_CONFIG.height;
@@ -300,15 +302,26 @@
       waveValue.value = String(GAME_STATE_CONFIG.startingWave).padStart(2, "0");
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
+      inputManager.setEnabled(false);
     }
+
+    inputManager = new InputManager({
+      arena: gameCanvas,
+      restartButton: document.querySelector("#restart-button"),
+      onRestart: resetArena,
+    });
 
     resetArena();
 
     document.querySelector("#start-button").addEventListener("click", () => {
       startOverlay.hidden = true;
+      inputManager.setEnabled(true);
     });
-    document.querySelector("#restart-button").addEventListener("click", resetArena);
-    document.querySelector("#play-again-button").addEventListener("click", resetArena);
+    document.querySelector("#play-again-button").addEventListener("click", () => {
+      resetArena();
+      startOverlay.hidden = true;
+      inputManager.setEnabled(true);
+    });
   </script>
 </body>
 </html>
