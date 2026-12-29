@@ -5,11 +5,11 @@ export class HudController {
     this.timerStartedAt = null;
   }
 
-  reset({ score = 0, level = 1, resources }) {
+  reset({ score = 0, level = 1, totalLevels = 2, resources }) {
     this.elapsedBeforeStartMs = 0;
     this.timerStartedAt = null;
     this.setScore(score);
-    this.setLevel(level);
+    this.setLevel(level, totalLevels);
     this.setResources(resources);
     this.renderTimer(0);
   }
@@ -18,8 +18,10 @@ export class HudController {
     this.elements.score.value = String(Math.max(0, Math.floor(score))).padStart(6, "0");
   }
 
-  setLevel(level) {
-    this.elements.level.value = String(Math.max(1, Math.floor(level))).padStart(2, "0");
+  setLevel(level, totalLevels = 2) {
+    const current = Math.max(1, Math.floor(level));
+    const total = Math.max(current, Math.floor(totalLevels));
+    this.elements.level.value = `${String(current).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
   }
 
   setResources({ shields, maxShields, energy, maxEnergy }) {

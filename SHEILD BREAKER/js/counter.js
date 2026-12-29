@@ -36,7 +36,7 @@ export class CounterMechanic {
     return { result, recoil };
   }
 
-  update(now, attacks) {
+  update(now, attacks, onEnemyBoltCleared = () => {}) {
     this.shockwaves = this.shockwaves.filter((shockwave) => {
       const progress = (now - shockwave.startedAt) / COUNTER_CONFIG.shockwaveDurationMs;
       if (progress >= 1) return false;
@@ -45,6 +45,7 @@ export class CounterMechanic {
       for (const attack of attacks) {
         if (!attack.resolved && (attack.owner ?? "enemy") === "enemy" && circlesOverlap(shockwave, attack)) {
           attack.resolved = true;
+          onEnemyBoltCleared(attack);
         }
       }
       return true;

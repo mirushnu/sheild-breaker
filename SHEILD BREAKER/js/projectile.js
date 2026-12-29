@@ -38,16 +38,21 @@ export class ProjectileSystem {
     return projectile;
   }
 
-  update(deltaSeconds, now = performance.now()) {
+  update(deltaSeconds, now = performance.now(), onEnemyBoltEscaped = () => {}) {
     for (const projectile of this.projectiles) {
-      if (projectile.resolved || now >= projectile.expiresAt) {
+      if (projectile.resolved) continue;
+      if (now >= projectile.expiresAt) {
+        this.reportEnemyEscape(projectile, onEnemyBoltEscaped);
         projectile.resolved = true;
         continue;
       }
 
       projectile.x += projectile.velocityX * deltaSeconds;
       projectile.y += projectile.velocityY * deltaSeconds;
-      if (this.isOutOfBounds(projectile)) projectile.resolved = true;
+      if (this.isOutOfBounds(projectile)) {
+        this.reportEnemyEscape(projectile, onEnemyBoltEscaped);
+        projectile.resolved = true;
+      }
     }
 
     this.cleanup(now);
@@ -97,5 +102,11 @@ export class ProjectileSystem {
       projectile.y < this.bounds.y - padding ||
       projectile.y > this.bounds.y + this.bounds.height + padding
     );
+  }
+
+  reportEnemyEscape(projectile, onEnemyBoltEscaped) {
+    if (projectile.owner !== "enemy" || projectile.survivalReported) return;
+    projectile.survivalReported = true;
+    onEnemyBoltEscaped(projectile);
   }
 }
