@@ -1,0 +1,22 @@
+export const ARENA_CONFIG = Object.freeze({
+  width: 960,
+  height: 540,
+});
+
+export const SHIELD_TIMING_CONFIG = Object.freeze({
+  perfectBlockWindowMs: 120,
+  blockWindowMs: 300,
+  cooldownMs: 750,
+});
+
+export const RESOURCE_CONFIG = Object.freeze({
+  startingShieldCharges: 3,
+  maxShieldCharges: 3,
+  maxEnergy: 100,
+  energyPerPerfectBlock: 20,
+});
+
+export const GAME_STATE_CONFIG = Object.freeze({
+  startingScore: 0,
+  startingWave: 1,
+});

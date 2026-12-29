@@ -252,7 +252,7 @@
     </section>
 
     <section class="arena-frame" aria-label="Game arena">
-      <canvas id="game-canvas" width="960" height="540" aria-label="Shield Breaker game canvas">
+      <canvas id="game-canvas" aria-label="Shield Breaker game canvas">
         Your browser does not support the HTML canvas element.
       </canvas>
 
@@ -281,20 +281,28 @@
     </footer>
   </main>
 
-  <script>
+  <script type="module">
+    import { ARENA_CONFIG, GAME_STATE_CONFIG, RESOURCE_CONFIG } from "./js/config.js";
+
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
+    const gameCanvas = document.querySelector("#game-canvas");
     const scoreValue = document.querySelector("#score-value");
     const shieldValue = document.querySelector("#shield-value");
     const waveValue = document.querySelector("#wave-value");
 
+    gameCanvas.width = ARENA_CONFIG.width;
+    gameCanvas.height = ARENA_CONFIG.height;
+
     function resetArena() {
-      scoreValue.value = "000000";
-      shieldValue.value = "03";
-      waveValue.value = "01";
+      scoreValue.value = String(GAME_STATE_CONFIG.startingScore).padStart(6, "0");
+      shieldValue.value = String(RESOURCE_CONFIG.startingShieldCharges).padStart(2, "0");
+      waveValue.value = String(GAME_STATE_CONFIG.startingWave).padStart(2, "0");
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
     }
+
+    resetArena();
 
     document.querySelector("#start-button").addEventListener("click", () => {
       startOverlay.hidden = true;
