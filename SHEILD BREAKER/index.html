@@ -270,6 +270,11 @@
         <span class="stat-label">Shields</span>
         <output class="stat-value accent" id="shield-value">03</output>
       </div>
+      <div class="stat energy-stat">
+        <span class="stat-label">Energy</span>
+        <output class="stat-value" id="energy-value">100</output>
+        <progress class="energy-meter" id="energy-meter" max="100" value="100" aria-label="Shield energy">100%</progress>
+      </div>
       <div class="stat">
         <span class="stat-label">Wave</span>
         <output class="stat-value" id="wave-value">01</output>
@@ -316,6 +321,7 @@
     import { EnemySystem } from "./js/enemies.js";
     import { SwitchSystem } from "./js/switches.js";
     import { EffectSystem } from "./js/effect.js";
+    import { ResourceManager } from "./js/resources.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
@@ -323,6 +329,8 @@
     const context = gameCanvas.getContext("2d");
     const scoreValue = document.querySelector("#score-value");
     const shieldValue = document.querySelector("#shield-value");
+    const energyValue = document.querySelector("#energy-value");
+    const energyMeter = document.querySelector("#energy-meter");
     const waveValue = document.querySelector("#wave-value");
     const gameStatus = document.querySelector("#game-status");
     const counter = new CounterMechanic();
@@ -330,6 +338,7 @@
     const enemySystem = new EnemySystem();
     const switchSystem = new SwitchSystem();
     const effects = new EffectSystem();
+    const resources = new ResourceManager();
     const palette = {
       brass: getComputedStyle(gameCanvas).getPropertyValue("--brass").trim(),
       brassSoft: getComputedStyle(gameCanvas).getPropertyValue("--brass-soft").trim(),
@@ -357,7 +366,6 @@
     let currentWave = GAME_STATE_CONFIG.startingWave;
     let previousFrameAt = performance.now();
     let score = GAME_STATE_CONFIG.startingScore;
-    let remainingShields = RESOURCE_CONFIG.startingShieldCharges;
     let statusUntil = 0;
     let switchBonusAwarded = false;
 
@@ -369,12 +377,21 @@
       statusUntil = now + duration;
     }
 
+    function updateResourceHud() {
+      const state = resources.getState();
+      shieldValue.value = String(state.shields).padStart(2, "0");
+      energyValue.value = String(Math.floor(state.energy)).padStart(3, "0");
+      energyMeter.max = state.maxEnergy;
+      energyMeter.value = state.energy;
+      energyMeter.setAttribute("aria-valuetext", `${Math.floor(state.energy)} of ${state.maxEnergy}`);
+    }
+
     function resetArena() {
       score = GAME_STATE_CONFIG.startingScore;
-      remainingShields = RESOURCE_CONFIG.startingShieldCharges;
+      resources.reset();
       currentWave = GAME_STATE_CONFIG.startingWave;
       scoreValue.value = String(score).padStart(6, "0");
-      shieldValue.value = String(remainingShields).padStart(2, "0");
+      updateResourceHud();
       waveValue.value = String(currentWave).padStart(2, "0");
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
@@ -404,6 +421,9 @@
     }
 
     function handleSwitchActivation(arenaSwitch, now) {
+      resources.addShield(RESOURCE_CONFIG.shieldChargesPerRelay);
+      resources.addEnergy(RESOURCE_CONFIG.energyPerRelay);
+      updateResourceHud();
       score += 75;
       if (switchSystem.allActivated && !switchBonusAwarded) {
         score += 150;
@@ -443,6 +463,8 @@
 
       if (result.result === "parry") {
         score += 100;
+        resources.addEnergy(RESOURCE_CONFIG.energyPerPerfectBlock);
+        updateResourceHud();
         scoreValue.value = String(score).padStart(6, "0");
         effects.sparkBurst({ x: player.x, y: player.y, color: palette.perfect, count: 20, now });
         effects.screenShake(4, 150, now);
@@ -453,13 +475,13 @@
         effects.floatingHitText({ x: player.x, y: player.y, text: "BLOCK", color: palette.brass, now });
         setStatus("Strike blocked", now);
       } else {
-        remainingShields = Math.max(0, remainingShields - 1);
-        shieldValue.value = String(remainingShields).padStart(2, "0");
+        resources.consumeShield();
+        updateResourceHud();
         effects.sparkBurst({ x: player.x, y: player.y, color: palette.recoil, count: 16, now });
         effects.screenShake(9, 280, now);
         effects.floatingHitText({ x: player.x, y: player.y, text: "SHIELD HIT", color: palette.recoil, now });
         setStatus("Shield breached", now);
-        if (remainingShields === 0) {
+        if (resources.getState().shields === 0) {
           gameRunning = false;
           inputManager.setEnabled(false);
           gameOverOverlay.hidden = false;
@@ -695,7 +717,21 @@
     function updateArena(now) {
       const delta = Math.min((now - previousFrameAt) / 1000, 0.05);
       previousFrameAt = now;
-      const inputState = inputManager.getState(now);
+      const rawInputState = inputManager.getState(now);
+      if (gameRunning) {
+        const energyBeforeDrain = resources.getState().energy;
+        resources.update(delta, {
+          level: currentWave,
+          shieldHeld: rawInputState.shieldHeld,
+        });
+        if (resources.getState().energy !== energyBeforeDrain) updateResourceHud();
+      }
+      const shieldAvailable = resources.canShield(currentWave);
+      const inputState = {
+        ...rawInputState,
+        shieldHeld: rawInputState.shieldHeld && shieldAvailable,
+        counterPhase: rawInputState.shieldHeld && !shieldAvailable ? "idle" : rawInputState.counterPhase,
+      };
       if (inputState.shieldHeld && !previousShieldHeld) {
         effects.shieldRipple({
           x: player.x,

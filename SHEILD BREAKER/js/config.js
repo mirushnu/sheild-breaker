@@ -12,8 +12,12 @@ export const SHIELD_TIMING_CONFIG = Object.freeze({
 export const RESOURCE_CONFIG = Object.freeze({
   startingShieldCharges: 3,
   maxShieldCharges: 3,
+  startingEnergy: 100,
   maxEnergy: 100,
   energyPerPerfectBlock: 20,
+  energyPerRelay: 15,
+  shieldChargesPerRelay: 1,
+  levelTwoShieldDrainPerSecond: 28,
 });
 
 export const GAME_STATE_CONFIG = Object.freeze({
