@@ -295,7 +295,7 @@
         <div class="overlay-content">
           <p class="overlay-kicker">Arena ready</p>
           <h2 class="overlay-title" id="start-title">Break the line.</h2>
-          <p class="overlay-copy">The arena is waiting. Prepare to breach the shield.</p>
+          <p class="overlay-copy" id="level-guidance">The arena is waiting. Prepare to breach the shield.</p>
           <button class="start-button" id="start-button" type="button">Start game</button>
         </div>
       </section>
@@ -327,12 +327,14 @@
     import { EffectSystem } from "./js/effect.js";
     import { ResourceManager } from "./js/resources.js";
     import { HudController } from "./js/hud.js";
+    import { getLevelDefinition } from "./js/level.js";
 
     const startOverlay = document.querySelector("#start-overlay");
     const gameOverOverlay = document.querySelector("#game-over-overlay");
     const gameCanvas = document.querySelector("#game-canvas");
     const context = gameCanvas.getContext("2d");
     const gameStatus = document.querySelector("#game-status");
+    const levelGuidance = document.querySelector("#level-guidance");
     const hud = new HudController({
       score: document.querySelector("#score-value"),
       level: document.querySelector("#wave-value"),
@@ -377,6 +379,10 @@
     let statusUntil = 0;
     let switchBonusAwarded = false;
 
+    function activeLevel() {
+      return getLevelDefinition(currentWave);
+    }
+
     gameCanvas.width = ARENA_CONFIG.width;
     gameCanvas.height = ARENA_CONFIG.height;
 
@@ -387,15 +393,16 @@
 
     function resetArena() {
       score = GAME_STATE_CONFIG.startingScore;
-      resources.reset();
       currentWave = GAME_STATE_CONFIG.startingWave;
+      resources.reset(activeLevel().resources);
       hud.reset({ score, level: currentWave, resources: resources.getState() });
+      levelGuidance.textContent = activeLevel().guidance;
       gameOverOverlay.hidden = true;
       startOverlay.hidden = false;
       gameRunning = false;
       projectileSystem.reset();
-      enemySystem.reset();
-      switchSystem.setLevel(currentWave);
+      enemySystem.reset(performance.now(), activeLevel().enemyArchetypes);
+      switchSystem.setLevel(activeLevel());
       counter.reset();
       effects.reset();
       player.x = ARENA_CONFIG.width / 2;
@@ -411,15 +418,20 @@
     function advanceToLevelTwo(now) {
       currentWave = 2;
       hud.setLevel(currentWave);
-      enemySystem.reset(now);
-      switchSystem.setLevel(currentWave);
+      const level = activeLevel();
+      resources.setRules(level.resources);
+      hud.setResources(resources.getState());
+      enemySystem.reset(now, level.enemyArchetypes);
+      switchSystem.setLevel(level);
       switchBonusAwarded = false;
-      setStatus("Level 2 relays online", now, 1800);
+      levelGuidance.textContent = level.guidance;
+      setStatus(level.objective, now, 2600);
     }
 
     function handleSwitchActivation(arenaSwitch, now) {
-      resources.addShield(RESOURCE_CONFIG.shieldChargesPerRelay);
-      resources.addEnergy(RESOURCE_CONFIG.energyPerRelay);
+      const resourceRules = activeLevel().resources;
+      resources.addShield(resourceRules.shieldChargesPerRelay);
+      resources.addEnergy(resourceRules.energyPerRelay);
       hud.setResources(resources.getState());
       score += 75;
       if (switchSystem.allActivated && !switchBonusAwarded) {
@@ -450,7 +462,7 @@
       gameOverOverlay.hidden = true;
       gameRunning = true;
       const now = performance.now();
-      enemySystem.reset(now);
+      enemySystem.reset(now, activeLevel().enemyArchetypes);
       hud.startTimer(now);
       inputManager.setEnabled(true);
       setStatus("Arena live");
@@ -462,7 +474,7 @@
 
       if (result.result === "parry") {
         score += 100;
-        resources.addEnergy(RESOURCE_CONFIG.energyPerPerfectBlock);
+        resources.addEnergy(activeLevel().resources.energyPerPerfectBlock);
         hud.setResources(resources.getState());
         hud.setScore(score);
         effects.sparkBurst({ x: player.x, y: player.y, color: palette.perfect, count: 20, now });
@@ -526,7 +538,7 @@
       setStatus(statusByResult[result.result], now);
       if (
         result.result === "destroyed" &&
-        currentWave === 1 &&
+        activeLevel().guided &&
         enemySystem.enemies.every((enemy) => !enemy.alive)
       ) {
         advanceToLevelTwo(now);
@@ -720,8 +732,9 @@
       const rawInputState = inputManager.getState(now);
       if (gameRunning) {
         const energyBeforeDrain = resources.getState().energy;
+        const resourceRules = activeLevel().resources;
         resources.update(delta, {
-          level: currentWave,
+          resourceRules,
           shieldHeld: rawInputState.shieldHeld,
         });
         if (resources.getState().energy !== energyBeforeDrain) {
@@ -729,7 +742,7 @@
         }
       }
       hud.updateTimer(now);
-      const shieldAvailable = resources.canShield(currentWave);
+      const shieldAvailable = resources.canShield(activeLevel().resources);
       const inputState = {
         ...rawInputState,
         shieldHeld: rawInputState.shieldHeld && shieldAvailable,

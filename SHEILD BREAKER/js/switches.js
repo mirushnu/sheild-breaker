@@ -13,9 +13,12 @@ export class SwitchSystem {
     this.switches = [];
   }
 
-  setLevel(level) {
-    this.level = level;
-    this.switches = level >= 2
+  setLevel(levelDefinition) {
+    const switchesEnabled = typeof levelDefinition === "number"
+      ? levelDefinition >= 2
+      : levelDefinition.switchesEnabled;
+    this.level = typeof levelDefinition === "number" ? levelDefinition : levelDefinition.number;
+    this.switches = switchesEnabled
       ? LEVEL_TWO_SWITCHES.map((switchConfig) => ({
         ...switchConfig,
         x: ARENA_CONFIG.width * switchConfig.xRatio,

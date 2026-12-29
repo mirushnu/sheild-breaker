@@ -7,11 +7,15 @@ export class EnemySystem {
     this.reset();
   }
 
-  reset(now = performance.now()) {
-    this.enemies = [
-      this.createEnemy("turret", ENEMY_CONFIG.turret, now, 0),
-      this.createEnemy("striker", ENEMY_CONFIG.striker, now, Math.PI / 2),
-    ];
+  reset(now = performance.now(), archetypes = ["turret", "striker"]) {
+    this.enemies = archetypes
+      .filter((type) => Object.hasOwn(ENEMY_CONFIG, type))
+      .map((type, index) => this.createEnemy(
+        type,
+        ENEMY_CONFIG[type],
+        now,
+        type === "striker" ? Math.PI / 2 : index * Math.PI / 2,
+      ));
   }
 
   update(now, player, fireBolt) {
